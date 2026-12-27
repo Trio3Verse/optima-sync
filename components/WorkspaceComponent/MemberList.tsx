@@ -3,25 +3,35 @@ import React from "react";
 import { OrgMember } from "@/types/organization";
 import MemberItem from "./MemberItem";
 import MemberForm from "./MemberForm";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { AlertTriangle, Loader2, X } from "lucide-react";
 import { useParams } from "next/navigation";
-import { getMembers } from "@/actions/services/membersAction";
+
 import {
-  createWorkspaceMember,
-  deleteWorkspaceMember,
-  getWorkspaceMembers,
-} from "@/actions/workspaceMember";
-import useMemberStore from "@/hooks/useMemberStore";
+  useCreateWorkspaceMember,
+  useDeleteWorkspaceMember,
+  useWorkspaceMembers,
+} from "@/hooks/WorkspaceState/useMemberState";
 
 export const MemberList = () => {
   const params = useParams();
   const orgId = params.OrgId as string;
   const workspaceId = params.id as string;
 
-  const { createMember, deleteMember, members, isLoading, isError, error } =
-    useMemberStore(String(workspaceId), orgId);
+  const {
+    data: membersResponse,
+    isLoading,
+    isError,
+    error,
+  } = useWorkspaceMembers(orgId, workspaceId);
 
+  const members: OrgMember[] = Array.isArray(membersResponse)
+    ? membersResponse
+    : Array.isArray((membersResponse as any)?.data)
+      ? (membersResponse as any).data
+      : [];
+  const createMemberMutation = useCreateWorkspaceMember(orgId, workspaceId);
+  const deleteMemberMutation = useDeleteWorkspaceMember(orgId, workspaceId);
   const [isMemberModalOpen, setIsMemberModalOpen] = useState(false);
 
   const [selectedMember, setSelectedMember] = useState<OrgMember | null>(null);
@@ -37,23 +47,44 @@ export const MemberList = () => {
     setIsDeleteModalOpen(true);
   };
 
-  const handleConfirmDelete = async () => {
-    if (memberToDelete)
-      deleteMember(memberToDelete.id, {
-        onSuccess: () => {
-          setIsDeleteModalOpen(false);
-          setMemberToDelete(null);
-        },
-      });
-  };
-  const handleFormSubmit = (formData: any) => {
-    createMember(formData, {
+  const handleConfirmDelete = () => {
+    if (!memberToDelete) return;
+    deleteMemberMutation.mutate(memberToDelete.id, {
       onSuccess: () => {
-        setIsMemberModalOpen(false);
+        setIsDeleteModalOpen(false);
+        setMemberToDelete(null);
+      },
+      onError: (err) => {
+        console.error(
+          "delete member faild:",
+          JSON.stringify(err, Object.getOwnPropertyNames(err), 2),
+        );
       },
     });
   };
-  if (isError) return <h1>{error}</h1>;
+  const handleFormSubmit = (formData: OrgMember) => {
+    console.log("1) submit من الفورم:", formData, { orgId, workspaceId });
+
+    createMemberMutation.mutate(formData, {
+      onSuccess: (res) => {
+        console.log("2) نجح:", res);
+        setIsMemberModalOpen(false);
+      },
+      onError: (err) => {
+        console.error(
+          "add member failed:",
+          JSON.stringify(err, Object.getOwnPropertyNames(err), 2),
+        );
+      },
+    });
+  };
+  {
+    createMemberMutation.isError && (
+      <p className="px-6 pt-4 text-xs text-red-600">
+        {createMemberMutation.error.message}
+      </p>
+    );
+  }
   if (isLoading)
     return (
       <div className="flex items-center justify-center py-10">

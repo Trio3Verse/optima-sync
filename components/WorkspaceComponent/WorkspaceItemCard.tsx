@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+
 import { WorkSpace, WorkSpaceStatus } from "@/types/workspaceTypes";
 import { Check, CalendarX, CircleDot, Pencil } from "lucide-react";
 import { Model } from "../ui/Model";
@@ -7,7 +7,8 @@ import WorkspaceForm from "./WorkspaceForm";
 import TruncatedText from "../ui/TruncatedText";
 import Select, { SelectOption } from "../ui/Select";
 import Link from "next/link";
-import useWorkspaceStore from "@/hooks/WorkspaceState/useWorkspaceStore";
+
+import { useChangeStatusWorkSpace } from "@/hooks/WorkspaceState/WorkspaceState";
 const workspaceStatuses = Object.entries(WorkSpaceStatus).map(
   ([key, value]) => {
     return { key: key, value: value };
@@ -21,8 +22,12 @@ interface WorkspaceItemCardProps {
   OrgId: string;
   onSubmit: (worrkspace: WorkSpace) => void;
 }
+
+
 const WorkspaceItemCard = (props: WorkspaceItemCardProps) => {
-  const { changeWorkspaceStatus } = useWorkspaceStore(props.OrgId);
+  const ChangeStatusWorkSpace =useChangeStatusWorkSpace(props.OrgId,props.workspace.id);
+
+
   const statusVariants: Record<WorkSpaceStatus, string> = {
     [WorkSpaceStatus.completed]: "bg-sky-50/70 text-blue-700 border-blue-200  ",
     [WorkSpaceStatus.archived]: "bg-red-50/70 text-red-700 border-red-200 ",
@@ -33,9 +38,7 @@ const WorkspaceItemCard = (props: WorkspaceItemCardProps) => {
     [WorkSpaceStatus.archived]: <CalendarX />,
     [WorkSpaceStatus.active]: <CircleDot />,
   };
-  const [currentStatus, setCurrentStatus] = useState<WorkSpaceStatus>(
-    props.workspace.status || WorkSpaceStatus.active,
-  );
+const currentStatus = props.workspace.status || WorkSpaceStatus.active;
   const activeStatusClass =
     statusVariants[props.workspace.status] || statusVariants.active;
   const activeStatusIcon =
@@ -46,7 +49,15 @@ const WorkspaceItemCard = (props: WorkspaceItemCardProps) => {
       WorkSpaceStatus[selectedKey as keyof typeof WorkSpaceStatus];
 
     if (newStatus) {
-      changeWorkspaceStatus({ workspace: props.workspace, status: newStatus });
+      ChangeStatusWorkSpace.mutate(newStatus,{
+        onSuccess:()=>{
+          console.log("Changed Workspace status")
+          
+        },
+       onError:()=>{
+        console.log("Failed to change workspace status")
+       }
+      });
     }
   };
   const selectedKey =

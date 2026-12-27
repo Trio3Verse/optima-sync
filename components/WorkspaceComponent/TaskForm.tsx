@@ -1,11 +1,20 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Model } from "@/components/ui/Model";
+import React, { useState } from "react";
 import Select from "@/components/ui/Select";
-import { TaskPriority, TaskStatus, TaskType } from "@/types/workspaceTypes";
+import {
+  TaskPriority,
+  TaskStatus,
+  TaskType,
+  priorityOptions,
+  statusOptions,
+} from "@/types/workspaceTypes";
 import { OrgMember } from "@/types/organization";
-import useTaskStore from "@/hooks/useTaskStore";
+import {
+  useCreateTask,
+  useUpdateTask,
+} from "@/hooks/WorkspaceState/useTaskStore";
+
 interface TaskFormProps {
   onSuccessClose?: () => void;
   members: OrgMember[];
@@ -13,6 +22,7 @@ interface TaskFormProps {
   workSpaceId: string;
   orgId: string;
 }
+
 export default function TaskForm({
   onSuccessClose,
   members = [],
@@ -20,48 +30,75 @@ export default function TaskForm({
   workSpaceId,
   orgId,
 }: TaskFormProps) {
-  const { createTask, updateTask } = useTaskStore(String(workSpaceId), orgId);
+  const numberWorkSpaceId = Number(workSpaceId);
+  const createTaskMutation = useCreateTask(orgId, numberWorkSpaceId);
+  const updateTaskMutation = useUpdateTask(orgId, numberWorkSpaceId);
+
   const [formData, setFormData] = useState({
     id: initialData?.id ?? null,
     title: initialData?.title ?? "",
     description: initialData?.description ?? "",
     priority: initialData?.priority ?? TaskPriority.medium,
-    assignee: initialData?.assigneee ?? "",
     status: initialData?.status ?? TaskStatus.pending,
     organization_member_id: initialData?.organization_member_id ?? null,
-    workSpaceId: initialData?.workspaceId ?? workSpaceId,
   });
 
-  const handleChange = (name, value) => {
+  const handleChange = (name: string, value: any) => {
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (formData.id) {
-      updateTask({ data: formData, taskId: formData.id });
-    } else createTask(formData);
-    onSuccessClose();
-  };
+  const isSubmitting =
+    createTaskMutation.isPending || updateTaskMutation.isPending;
 
-  const priorityOptions = [
-    { key: "high", value: TaskPriority.high },
-    { key: "low", value: TaskPriority.low },
-    { key: "medium", value: TaskPriority.medium },
-  ];
-  const statusOptions = [
-    { key: "completed", value: TaskStatus.completed },
-    { key: "pending", value: TaskStatus.pending },
-    { key: "in_progress", value: TaskStatus.in_progress },
-  ];
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+
+    const payload = {
+      title: formData.title,
+      description: formData.description,
+      priority: formData.priority,
+      status: formData.status,
+      organization_member_id: formData.organization_member_id
+        ? Number(formData.organization_member_id)
+        : undefined,
+      assigneeId: formData.organization_member_id
+        ? Number(formData.organization_member_id)
+        : undefined,
+    };
+
+    if (formData.id) {
+      updateTaskMutation.mutate(
+        { data: payload, taskId: formData.id },
+        {
+          onSuccess: () => {
+            console.log("Updated Task");
+            onSuccessClose?.();
+          },
+          onError: (error: any) => {
+            console.error(error?.message || "Failed to update task");
+          },
+        },
+      );
+    } else {
+      createTaskMutation.mutate(payload, {
+        onSuccess: () => {
+          console.log("Created Task", payload);
+          onSuccessClose?.();
+        },
+        onError: (error: any) => {
+          console.error(error?.message || "Failed to create task");
+        },
+      });
+    }
+  };
   const employeeOptions = members.map((m) => ({
-    value: `${m.user?.name ?? "Undefined"}`,
-    key: m.id,
+    value: `${m.user?.name ?? "Unknown"}`,
+    key: String(m.id),
   }));
+  console.log("members:", members, "options:", employeeOptions);
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      {/* عنوان المهمة */}
       <div className="flex flex-col gap-2">
         <label className="text-sm font-bold text-slate-700">Task Title</label>
         <input
@@ -105,7 +142,11 @@ export default function TaskForm({
 
       <Select
         label="Assigned Employee"
-        selectedValue={String(formData.organization_member_id)}
+        selectedValue={
+          formData.organization_member_id
+            ? String(formData.organization_member_id)
+            : ""
+        }
         onChange={(value) => handleChange("organization_member_id", value)}
         placeholder="Select employee..."
         options={employeeOptions}
@@ -114,14 +155,20 @@ export default function TaskForm({
       <div className="flex items-center gap-3 pt-4 border-t border-slate-100 mt-2">
         <button
           type="submit"
-          className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold rounded-lg transition-colors cursor-pointer shadow-sm"
+          disabled={isSubmitting}
+          className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold rounded-lg transition-colors cursor-pointer shadow-sm disabled:opacity-50"
         >
-          {initialData ? "Save Changes" : "Create Task"}
+          {isSubmitting
+            ? "Saving..."
+            : initialData
+              ? "Save Changes"
+              : "Create Task"}
         </button>
         <button
           type="button"
           onClick={onSuccessClose}
-          className="px-6 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 text-sm font-bold rounded-lg transition-colors cursor-pointer"
+          disabled={isSubmitting}
+          className="px-6 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 text-sm font-bold rounded-lg transition-colors cursor-pointer disabled:opacity-50"
         >
           Cancel
         </button>

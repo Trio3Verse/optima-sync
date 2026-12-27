@@ -3,37 +3,58 @@ import ProgressBar from "@/components/ui/ProgressBar";
 import WorkspaceStateCard from "@/components/WorkspaceComponent/WorkspaceStateCard";
 import FilterItem from "@/components/WorkspaceComponent/FilterItem";
 import WorkspaceItemCard from "@/components/WorkspaceComponent/WorkspaceItemCard";
-import { WorkSpaceFilter, WorkSpaceStatus } from "@/types/workspaceTypes";
+import {
+  WorkSpace,
+  WorkSpaceFilter,
+  WorkSpaceStatus,
+  WorkspaseState,
+} from "@/types/workspaceTypes";
 import { Model } from "@/components/ui/Model";
 import WorkspaceForm from "@/components/WorkspaceComponent/WorkspaceForm";
-import { use } from "react";
-import useWorkspaceStore from "@/hooks/WorkspaceState/useWorkspaceStore";
+import { use, useState } from "react";
 import LoadingCard from "@/components/ui/LoadingCard";
+import {
+  useGetWorkspacesStats,
+  useWorkSpace,
+} from "@/hooks/WorkspaceState/WorkspaceState";
 
 const workspaceFilters = Object.entries(WorkSpaceFilter).map(([key, value]) => {
   return { key: key, value: value };
 });
 interface WorkspacePageProps {
-  params: Promise<{ OrgId: string }>;
+  params: Promise<{ OrgId: string; workSpaceId: string }>;
 }
 
 const Workspace = ({ params }: WorkspacePageProps) => {
-  const resolvedParams = params ? use(params) : null;
-  const orgId = resolvedParams?.OrgId;
-  const {
-    workspaces,
-    isLoading,
-    isError,
-    error,
-    workspaceStats,
-    percent,
-    selectedStatus,
-    setSelectedStatus,
-  } = useWorkspaceStore(orgId);
+  const { OrgId: orgId } = use(params);
 
-  
+  const [selectedStatus, setSelectedStatus] = useState<string>(
+    WorkSpaceFilter.all,
+  );
 
-  if (isError) return <div className="">{error}</div>;
+  const { data: workspaceStats } = useGetWorkspacesStats(orgId);
+  const { data: workspaces, isError, error, isLoading } = useWorkSpace(orgId);
+
+  const statsData: WorkspaseState | undefined =
+    (workspaceStats as any)?.data ?? workspaceStats;
+
+  const Stat: WorkspaseState = statsData || {
+    all_tasks: 0,
+    completed_tasks: 0,
+    workspace_per_status: [],
+  };
+
+  const allTasks = Number(Stat.all_tasks) || 0;
+  const completedTasks = Number(Stat.completed_tasks) || 0;
+  const percent = allTasks > 0 ? (completedTasks / allTasks) * 100 : 0;
+  console.log({ statsData, Stat, percent });
+
+  if (isError) return <div className="">{error.message}</div>;
+  const workspaceList: WorkSpace[] = Array.isArray(workspaces)
+    ? workspaces
+    : Array.isArray((workspaces as any)?.data)
+      ? (workspaces as any).data
+      : [];
 
   return (
     <div className="w-full p-2">
@@ -54,27 +75,21 @@ const Workspace = ({ params }: WorkspacePageProps) => {
         <WorkspaceStateCard
           color="blue"
           title="completed"
-          value={
-            workspaceStats?.workspace_per_status[WorkSpaceStatus.completed] ?? 0
-          }
+          value={Stat.workspace_per_status?.[WorkSpaceStatus.completed] ?? 0}
         />
         <WorkspaceStateCard
           color="green"
           title="active"
-          value={
-            workspaceStats?.workspace_per_status[WorkSpaceStatus.active] ?? 0
-          }
+          value={Stat.workspace_per_status?.[WorkSpaceStatus.active] ?? 0}
         />
         <WorkspaceStateCard
           color="red"
           title="archived"
-          value={
-            workspaceStats?.workspace_per_status[WorkSpaceStatus.archived] ?? 0
-          }
+          value={Stat.workspace_per_status?.[WorkSpaceStatus.archived] ?? 0}
         />
       </div>
       <ProgressBar value={percent} />
-          
+
       <div className="flex flex-row justify-between gap-6">
         {workspaceFilters.map((value, index) => {
           return (
@@ -89,11 +104,11 @@ const Workspace = ({ params }: WorkspacePageProps) => {
           );
         })}
       </div>
-      
+
       <div className="w-full space-y-4 mt-5">
-        {isLoading &&<LoadingCard title="workspaces"/>}
-        {workspaces &&
-          workspaces.map((workspace, index) => {
+        {isLoading && <LoadingCard title="workspaces" />}
+        {workspaceList &&
+          workspaceList.map((workspace, index) => {
             return (
               <WorkspaceItemCard
                 key={index}

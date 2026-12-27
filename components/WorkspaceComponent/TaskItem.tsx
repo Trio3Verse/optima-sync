@@ -1,30 +1,33 @@
+"use client";
+
 import React from "react";
 import { OrgMember } from "@/types/organization";
 import {
   TaskPriority,
+  TaskStatus,
   TaskType,
   priorityOptions,
   statusOptions,
 } from "@/types/workspaceTypes";
-import { Flag, User, Trash2 } from "lucide-react";
-
-import { TaskStatus } from "@/types/workspaceTypes";
+import { Flag, User, Trash2, Pencil } from "lucide-react";
 import { Model } from "../ui/Model";
 import TaskForm from "./TaskForm";
-import { Pencil } from "lucide-react";
 import TruncatedText from "../ui/TruncatedText";
 import Select from "../ui/Select";
-import useTaskStore from "@/hooks/useTaskStore";
+import {
+  useChangeAssignee,
+  useChangeStatus,
+  useChangeTaskPriority,
+} from "@/hooks/WorkspaceState/useTaskStore";
 
 interface TaskItemProps {
   task: TaskType;
   orgId: string;
   workspaceId: string;
   members: OrgMember[];
-  onAssigneeChange: (taskId: number, newAssigneeId: string) => void;
   onDelete: (task: TaskType) => void;
-  onStatusChange: (task: TaskType, status: TaskStatus) => void;
 }
+
 const priorityVarient: Record<TaskPriority, string> = {
   [TaskPriority.high]: "bg-red-50/50 text-red-700",
   [TaskPriority.medium]: "bg-yellow-50/50 border-yellow-200 text-yellow-700",
@@ -44,23 +47,71 @@ const TaskItem = ({
   workspaceId,
   onDelete,
 }: TaskItemProps) => {
-  console.log(task.assigneee);
+  const numberWorkspaceId = Number(workspaceId);
 
-  const { changeAsignee, changeStatusTask, changePriorty } =
-    useTaskStore(workspaceId, orgId);
+  const changeAssigneeMutation = useChangeAssignee(orgId, numberWorkspaceId);
+  const changeStatusMutation = useChangeStatus(orgId, numberWorkspaceId);
+  const changePriorityMutation = useChangeTaskPriority(
+    orgId,
+    numberWorkspaceId,
+  );
 
-  const selectedPriorityTheme =
-    priorityVarient[task.priority] || priorityVarient.low;
+  const currentPriority = task.priority ?? TaskPriority.low;
+  const selectedPriorityTheme = priorityVarient[currentPriority];
+  const selectedPriorityIconTheme = priorityIconVarient[currentPriority];
 
-  const selectedPriorityIconTheme =
-    priorityIconVarient[task.priority] || priorityIconVarient.low;
+  const handlePriorityChange = (value: string) => {
+    changePriorityMutation.mutate(
+      {
+        taskId: task.id,
+        priority: value as TaskPriority,
+      },
+      {
+        onSuccess: () => {
+          console.log("Task priority updated");
+        },
+        onError: (error: any) => {
+          console.error(error?.message || "Failed to update priority");
+        },
+      },
+    );
+  };
+  const handleChangeStatus = (value: string) => {
+    changeStatusMutation.mutate(
+      { taskId: task.id, status: value as TaskStatus },
+      {
+        onSuccess: () => {
+          console.log("Task Status Changed");
+        },
+        onError: () => {
+          console.log("Failed to Change status");
+        },
+      },
+    );
+  };
 
+  const handleChangeAssignee = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const memberId = e.target.value;
+    if (!memberId) return;
+    changeAssigneeMutation.mutate(
+      { taskId: task.id, memberId },
+      {
+        onSuccess: () => {
+          console.log("Task Assignee Changed");
+        },
+        onError: () => {
+          console.log("Failed to Change  Assignee");
+        },
+      },
+    );
+  };
   return (
-    <div className="flex flex-col bg-white w-full p-2 rounded ">
+    <div className="flex flex-col bg-white w-full p-2 rounded">
       <div className="flex flex-row justify-between mb-2 items-center">
-        <h3 className=" font-bold">{task.title}</h3>
+        <h3 className="font-bold">{task.title}</h3>
         <div className="flex justify-end">
           <button
+            type="button"
             onClick={() => onDelete(task)}
             className="text-slate-400 hover:text-red-600 p-1 rounded cursor-pointer transition"
             title="Delete Task"
@@ -72,7 +123,10 @@ const TaskItem = ({
             buttonText={"Edit Task"}
             title={"Edit Task"}
             triggerButton={
-              <button className="p-2 text-gray-500 hover:bg-gray-100 rounded-full">
+              <button
+                type="button"
+                className="p-2 text-gray-500 hover:bg-gray-100 rounded-full"
+              >
                 <Pencil className="w-5 h-5" />
               </button>
             }
@@ -89,51 +143,49 @@ const TaskItem = ({
           </Model>
         </div>
       </div>
+
       <div className="flex flex-col gap-3 pt-2">
         <div className="text-xs text-slate-500 leading-relaxed">
           <TruncatedText text={task.description} limit={65} />
         </div>
 
         <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
+          {/* قسم الأولوية */}
           <div className="flex items-center gap-1.5">
             <span
               className={`p-1.5 rounded-lg border flex items-center justify-center shrink-0 ${selectedPriorityTheme}`}
-              
             >
               <Flag className={`w-3.5 h-3.5 ${selectedPriorityIconTheme}`} />
             </span>
 
-            <div className="min-w-[95px]">
+            <div className="min-w-23.75">
               <Select
                 options={priorityOptions}
-                selectedValue={task.priority}
-                onChange={(value) =>
-                  changePriorty({ task, priority: value as TaskPriority })
-                }
+                selectedValue={currentPriority}
+                onChange={handlePriorityChange}
               />
             </div>
           </div>
 
           {/* قسم الحالة */}
-          <div className="min-w-[110px]">
+          <div className="min-w-27.5">
             <Select
               options={statusOptions}
-              selectedValue={task.status}
-              onChange={(value) =>
-                changeStatusTask({ task, status: value as TaskStatus })
-              }
+              selectedValue={task.status ?? TaskStatus.pending}
+              onChange={handleChangeStatus}
             />
           </div>
         </div>
       </div>
+
+      {/* قسم تعيين العضو */}
       <div className="flex flex-row items-center gap-2 bg-blue-50 text-blue-700 rounded p-1.5 mt-2">
         <User className="w-4 h-4 shrink-0" />
         <select
-          value={task.organization_member_id || ""}
-          onChange={(e) =>
-            changeAsignee({ taskId: task.id, memberId: e.target.value })
-          }
-          className="bg-transparent text-xs font-medium text-blue-700 outline-none w-full cursor-pointer"
+          value={task.organization_member_id ?? ""}
+          disabled={changeAssigneeMutation.isPending}
+          onChange={handleChangeAssignee}
+          className="bg-transparent text-xs font-medium text-blue-700 outline-none w-full cursor-pointer disabled:opacity-50"
         >
           <option value="" disabled>
             Select assignee...
@@ -144,7 +196,7 @@ const TaskItem = ({
               value={member.user?.id ?? member.id}
               className="text-slate-800"
             >
-              {member.user?.name ?? "undefined"} ({member.role ?? "N/A"})
+              {member.user?.name ?? "Unknown"} ({member.role ?? "N/A"})
             </option>
           ))}
         </select>

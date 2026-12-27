@@ -17,7 +17,7 @@ export default function CampaignAnalyticsView({ analyticsData }) {
 
   const { campaign, analytics } = analyticsData;
 
-  // حساب نسبة إنجاز المحتوى
+
   const contentProgress = analytics.expected_content_count > 0
     ? Math.min(Math.round((analytics.current_content_count / analytics.expected_content_count) * 100), 100)
     : 0;

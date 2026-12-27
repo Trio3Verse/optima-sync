@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   Check,
@@ -18,18 +18,30 @@ import {
   Code,
   ArrowLeft,
 } from "lucide-react";
-import {
-  createContent,
-  updateContent,
-} from "@/actions/CampaignsActions/campaignDetails";
 import { getChannels } from "@/actions/ChannelActions/channelActions";
-import { CampaignContent } from "@/types";
+import {
+  useCreateCampaignContent,
+  useUpdateCampaignContent,
+} from "@/hooks/CampaignsState/useCampaignDetailsState";
+import type { CampaignContent, CampaignContentRequest } from "@/types";
 
-interface NewErrors {
-  title: string;
-  type: string;
-  channelId: string;
+interface ChannelItem {
+  id: number | string;
+  name: string;
 }
+
+interface ContentFormProps {
+  campaignId: number;
+  orgId: string;
+  editingContent?: (CampaignContent & { id?: number }) | null;
+}
+
+interface FormErrors {
+  title?: string;
+  type?: string;
+  channel_id?: string;
+}
+
 const CONTENT_TYPES = [
   { value: "video_script", label: "Video Script" },
   { value: "social_post", label: "Social Media Post" },
@@ -42,65 +54,99 @@ export default function ContentForm({
   campaignId,
   orgId,
   editingContent = null,
-}) {
+}: ContentFormProps) {
   const router = useRouter();
-  const [channels, setChannels] = useState([]);
+  const numericCampaignId = Number(campaignId);
+  const isEditing = Boolean(editingContent?.id);
+
+  const createContentMutation = useCreateCampaignContent(
+    orgId,
+    numericCampaignId,
+  );
+  const updateContentMutation = useUpdateCampaignContent(
+    orgId,
+    numericCampaignId,
+  );
+
+  const [channels, setChannels] = useState<ChannelItem[]>([]);
   const [loadingLists, setLoadingLists] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [errors, setErrors] = useState<NewErrors>({
-    title: "",
-    type: "",
-    channelId: "",
-  });
+
+  const [errors, setErrors] = useState<FormErrors>({});
   const [globalError, setGlobalError] = useState("");
 
-  const textareaRef = useRef(null);
-  const isEditing = !!editingContent;
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const [formData, setFormData] = useState<CampaignContent>({
-    title: editingContent?.title || "",
-    type: editingContent?.type || "",
-    channelId: String(editingContent?.channel_id || ""),
-    cost: editingContent?.cost || "",
-    publishedAt: editingContent?.published_at
+  const [formData, setFormData] = useState({
+    title: editingContent?.title ?? "",
+    type: editingContent?.type ?? "",
+    channel_id: editingContent?.channel_id
+      ? String(editingContent.channel_id)
+      : "",
+    cost: editingContent?.cost != null ? String(editingContent.cost) : "",
+    published_at: editingContent?.published_at
       ? new Date(editingContent.published_at).toISOString().slice(0, 16)
       : "",
-    description: editingContent?.description || "",
-    script: editingContent?.script || "",
+    description: editingContent?.description ?? "",
+    script: editingContent?.script ?? "",
   });
 
   useEffect(() => {
+    let active = true;
+
     async function fetchChannels() {
       if (!orgId) return;
       setLoadingLists(true);
       try {
         const res = await getChannels(orgId);
-        if (res?.success) setChannels(res.data || []);
+        if (!active) return;
+
+        const rawData =
+          res && typeof res === "object" && "success" in res
+            ? res.success
+              ? res.data
+              : []
+            : res;
+
+        const list = Array.isArray(rawData)
+          ? rawData
+          : Array.isArray((rawData as { data?: unknown })?.data)
+            ? (rawData as { data: ChannelItem[] }).data
+            : [];
+
+        setChannels(list as ChannelItem[]);
       } catch (err) {
         console.error("Error loading channels:", err);
+        if (active) setChannels([]);
       } finally {
-        setLoadingLists(false);
+        if (active) setLoadingLists(false);
       }
     }
 
     fetchChannels();
+    return () => {
+      active = false;
+    };
   }, [orgId]);
 
-  const handleChange = (e) => {
+  const handleChange = (
+    e: React.ChangeEvent<
+      HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+    >,
+  ) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
 
-    if (errors[name]) {
+    if (errors[name as keyof FormErrors]) {
       setErrors((prev) => {
         const updated = { ...prev };
-        delete updated[name];
+        delete updated[name as keyof FormErrors];
         return updated;
       });
     }
     if (globalError) setGlobalError("");
   };
 
-  const applyFormatting = (prefix, suffix = "") => {
+  const applyFormatting = (prefix: string, suffix = "") => {
     const textarea = textareaRef.current;
     if (!textarea) return;
 
@@ -125,53 +171,67 @@ export default function ContentForm({
   };
 
   const validate = () => {
-    const newErrors: NewErrors = {
-      title: "",
-      type: "",
-      channelId: "",
-    };
+    const newErrors: FormErrors = {};
     if (!formData.title.trim()) newErrors.title = "Title is required";
     if (!formData.type) newErrors.type = "Type is required";
-    if (!formData.channelId) newErrors.channelId = "Channel is required";
+    if (!formData.channel_id) newErrors.channel_id = "Channel is required";
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = async (e) => {
+  const isSaving =
+    createContentMutation.isPending || updateContentMutation.isPending;
+
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!validate()) return;
 
-    setLoading(true);
     setGlobalError("");
 
-    const payload = {
-      title: formData.title,
-      type: formData.type,
-      channel_id: formData.channelId,
+    const payload: CampaignContentRequest = {
+      title: formData.title.trim(),
+      type: formData.type as CampaignContentRequest["type"],
+      channel_id: Number(formData.channel_id),
       cost: formData.cost ? Number(formData.cost) : 0,
-      published_at: formData.publishedAt || null,
+      published_at: formData.published_at || null,
       description: formData.description,
       script: formData.script,
     };
 
-    try {
-      const result = isEditing
-        ? await updateContent(editingContent?.id, orgId, payload, campaignId)
-        : await createContent(campaignId, orgId, payload);
-
-      if (result?.success) {
-        router.push(`/${orgId}/dashboard/marketing/campaigns/${campaignId}`);
-        router.refresh();
-      } else {
-        setGlobalError(result?.message || "An error occurred while saving");
-      }
-    } catch (err) {
-      console.error("Form submission error:", err);
-      setGlobalError(
-        err?.message || "Unable to connect to the server. Please try again.",
+    if (isEditing && editingContent?.id != null) {
+      updateContentMutation.mutate(
+        {
+          contentId: editingContent.id,
+          input: payload as CampaignContent,
+        },
+        {
+          onSuccess: () => {
+            console.log("Updated Content", payload);
+            router.push(
+              `/${orgId}/dashboard/marketing/campaigns/${numericCampaignId}`,
+            );
+            router.refresh();
+          },
+          onError: (error: any) => {
+            console.error(error?.message || "Failed to update content");
+            setGlobalError(error?.message || "Failed to update content");
+          },
+        },
       );
-    } finally {
-      setLoading(false);
+    } else {
+      createContentMutation.mutate(payload, {
+        onSuccess: () => {
+          console.log("Created Content", payload);
+          router.push(
+            `/${orgId}/dashboard/marketing/campaigns/${numericCampaignId}`,
+          );
+          router.refresh();
+        },
+        onError: (error: any) => {
+          console.error(error?.message || "Failed to create content");
+          setGlobalError(error?.message || "Failed to create content");
+        },
+      });
     }
   };
 
@@ -237,7 +297,9 @@ export default function ContentForm({
               value={formData.type}
               onChange={handleChange}
               className={`border rounded-xl px-4 py-2.5 text-sm text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all bg-white ${
-                errors.type ? "border-red-300 bg-red-50/30" : "border-slate-200"
+                errors.type
+                  ? "border-red-300 bg-red-50/30"
+                  : "border-slate-200"
               }`}
             >
               <option value="">Select type...</option>
@@ -261,25 +323,27 @@ export default function ContentForm({
               Channel <span className="text-red-500">*</span>
             </label>
             <select
-              name="channelId"
-              value={formData.channelId}
+              name="channel_id"
+              value={formData.channel_id}
               onChange={handleChange}
               disabled={loadingLists}
               className={`border rounded-xl px-4 py-2.5 text-sm text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all bg-white ${
-                errors.channelId
+                errors.channel_id
                   ? "border-red-300 bg-red-50/30"
                   : "border-slate-200"
               }`}
             >
-              <option value="">Select channel...</option>
+              <option value="">
+                {loadingLists ? "Loading channels..." : "Select channel..."}
+              </option>
               {channels.map((c) => (
-                <option key={c.id} value={c.id}>
+                <option key={c.id} value={String(c.id)}>
                   {c.name}
                 </option>
               ))}
             </select>
-            {errors.channelId && (
-              <span className="text-red-500 text-xs">{errors.channelId}</span>
+            {errors.channel_id && (
+              <span className="text-red-500 text-xs">{errors.channel_id}</span>
             )}
           </div>
 
@@ -308,8 +372,8 @@ export default function ContentForm({
           </label>
           <input
             type="datetime-local"
-            name="publishedAt"
-            value={formData.publishedAt}
+            name="published_at"
+            value={formData.published_at}
             onChange={handleChange}
             className="border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
           />
@@ -408,16 +472,16 @@ export default function ContentForm({
           </button>
           <button
             type="submit"
-            disabled={loading}
+            disabled={isSaving}
             className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-md transition-all disabled:opacity-50"
           >
-            {loading ? (
+            {isSaving ? (
               <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
               <Check className="w-4 h-4" />
             )}
             <span>
-              {loading
+              {isSaving
                 ? "Saving..."
                 : isEditing
                   ? "Update Content"

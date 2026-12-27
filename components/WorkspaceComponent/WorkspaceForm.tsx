@@ -1,15 +1,11 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { workspaceScema, ZWorkspace } from "@/lib/validations/workspaceScema";
 import { WorkSpace } from "@/types/workspaceTypes";
-import {
-  createWorkspace,
-  updateWorkspace,
-} from "@/actions/WorkspaceActions/workspaceActions";
-import useWorkspaceStore from "@/hooks/WorkspaceState/useWorkspaceStore";
+
+import { useCreateWorkSpace, useUpdateWorkSpace, useWorkSpace } from "@/hooks/WorkspaceState/WorkspaceState";
 interface WorkSpaceFormProps {
   initialData?: WorkSpace;
   OrgId: string;
@@ -20,34 +16,55 @@ const WorkspaceForm = ({
   OrgId,
   onSuccessClose,
 }: WorkSpaceFormProps) => {
+
   console.log(initialData);
   const isEditMode = initialData ? true : false;
-  const { addWorkspace, isAdding, updateWorkspace, isUpdate, updateError } =
-    useWorkspaceStore(OrgId);
+const addWorkspace = useCreateWorkSpace(OrgId);
+  const updateWorkspace = useUpdateWorkSpace(OrgId, initialData?.id ?? 0);
+
   const {
     register,
     handleSubmit,
-    formState: { errors, isSubmitting },
+    formState: { errors},
   } = useForm<ZWorkspace>({
     resolver: zodResolver(workspaceScema),
     defaultValues: {
       name: initialData?.name ?? "",
       description: initialData?.description ?? "",
-      deadline: 
-        new Date(initialData.deadline).toISOString().split("T")[0] ?? "",
+  deadline: initialData?.deadline
+       ? new Date(initialData.deadline).toISOString().split("T")[0]
+       : "",
     },
   });
 
   const onSuccess = async (data: ZWorkspace) => {
     if (isEditMode && initialData) {
-      updateWorkspace({ ...initialData, ...data });
-    } else {
-      console.log("create workspace", data);
-      addWorkspace(data);
+     updateWorkspace.mutate(
+        { ...initialData, ...data },
+        {
+          onSuccess: () => {
+            console.log("Updated workspace");
+           onSuccessClose?.();
+          },
+          onError: () => {
+            console.log("Failed to update workspace");
+          },
+       },
+      );
+     }else {
+addWorkspace.mutate(data as WorkSpace, {
+        onSuccess: () => {
+        console.log("created workspace response:", data);
+          onSuccessClose?.();
+       },
+        onError: () => {
+          console.log("Failed to create workspace");
+        },
+      });
     }
-    onSuccessClose();
-  };
 
+  };
+const isSaving = addWorkspace.isPending || updateWorkspace.isPending;
   return (
     <div className="w-full p-2">
       <form
@@ -102,10 +119,10 @@ const WorkspaceForm = ({
         </div>
         <button
           type="submit"
-          disabled={isAdding}
+          disabled={isSaving}
           className="w-full rounded-xl bg-blue-600 text-white p-2.5 font-semibold disabled:opacity-50"
         >
-          {isAdding
+          {isSaving
             ? "Saving..."
             : isEditMode
               ? "Update Workspace"

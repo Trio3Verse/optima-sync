@@ -1,19 +1,14 @@
 "use client";
 
-import { useEffect } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, type DefaultValues } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+
 import {
-  createCampaign,
-  updateCampaign,
-} from "@/actions/CampaignsActions/campaigns";
-import { campaignSchema } from "@/lib/validations/campaignSchema"; // تأكدي من مسار الـ Schema الصحيح
-import {
-  Campaign,
-  CampaignRequest,
-  CampaignStats,
-  CampaignStatus,
-} from "@/types";
+  useCreateCampaign,
+  useUpdateCampaign,
+} from "@/hooks/CampaignsState/useCampaigns";
+import { campaignSchema } from "@/lib/validations/campaignSchema";
+import { CampaignRequest, CampaignStatus } from "@/types";
 
 const AVAILABLE_STATUS = [
   "active",
@@ -22,6 +17,7 @@ const AVAILABLE_STATUS = [
   "completed",
   "cancelled",
 ];
+
 interface CampaignModalType {
   isOpen: boolean;
   onClose: () => void;
@@ -29,99 +25,118 @@ interface CampaignModalType {
   orgId: string;
   campaignToEdit: CampaignRequest | null;
 }
-export default function CampaignModal({
-  isOpen,
+
+// تنسيق التاريخ لصيغة YYYY-MM-DD لتناسب مدخلات input type="date"
+const formatDateForInput = (dateString?: string | null) => {
+  if (!dateString) return "";
+  return new Date(dateString).toISOString().split("T")[0];
+};
+
+
+const EMPTY_CAMPAIGN: DefaultValues<CampaignRequest> = {
+  name: "",
+  description: "",
+  estimated_content_count: 0,
+  expected_budget: 0,
+  status: "draft",
+  start_date: "",
+  end_date: "",
+  target: "",
+  id: "",
+  organization_id: "",
+};
+
+
+const getEditValues = (
+  campaign: CampaignRequest,
+): DefaultValues<CampaignRequest> => ({
+  name: campaign.name || "",
+  description: campaign.description || "",
+  estimated_content_count: campaign.estimated_content_count || 0,
+  expected_budget: campaign.expected_budget || 0,
+  status: campaign.status || "draft",
+  start_date: formatDateForInput(campaign.start_date),
+  end_date: formatDateForInput(campaign.end_date),
+  target: campaign.target || "",
+});
+
+
+export default function CampaignModal(props: CampaignModalType) {
+  if (!props.isOpen) return null;
+
+  return (
+    <CampaignForm
+      key={props.campaignToEdit?.id ?? "new"}
+      {...props}
+      campaignToEdit={props.campaignToEdit ?? null}
+    />
+  );
+}
+
+function CampaignForm({
   onClose,
   onSuccess,
   orgId,
-  campaignToEdit = null,
-}: CampaignModalType) {
+  campaignToEdit,
+}: Omit<CampaignModalType, "isOpen">) {
   const isEditing = Boolean(campaignToEdit);
 
-  // تنسيق التاريخ لصيغة YYYY-MM-DD لتناسب مدخلات input type="date"
-  const formatDateForInput = (dateString) => {
-    if (!dateString) return "";
-    return new Date(dateString).toISOString().split("T")[0];
-  };
+  const createCampaignMutation = useCreateCampaign(orgId);
+  const updateCampaignMutation = useUpdateCampaign(
+    orgId,
+    campaignToEdit?.id ?? "",
+  );
+  const isSaving =
+    createCampaignMutation.isPending || updateCampaignMutation.isPending;
 
-  // إعداد React Hook Form مع Zod Resolver
+ 
   const {
     register,
     handleSubmit,
     setValue,
     watch,
-    reset,
     setError,
-    formState: { errors, isSubmitting },
+    formState: { errors },
   } = useForm<CampaignRequest>({
     resolver: zodResolver(campaignSchema),
-    defaultValues: {
-      name: "",
-      description: "",
-      estimated_content_count: 0,
-      expected_budget: 0,
-      status: "draft",
-      start_date: "",
-      end_date: "",
-      target: "",
-      id: "",
-      organization_id: "",
-    },
+    defaultValues: campaignToEdit
+      ? getEditValues(campaignToEdit)
+      : EMPTY_CAMPAIGN,
   });
 
   const selectedStatus = watch("status");
 
-  // إعادة ضبط قيم الفورم عند تغيير البيانات أو فتح/إغلاق المودال
-  useEffect(() => {
-    if (isOpen) {
-      if (campaignToEdit) {
-        reset({
-          name: campaignToEdit.name || "",
-          description: campaignToEdit.description || "",
-          estimated_content_count: campaignToEdit.estimated_content_count || 0,
-          expected_budget: campaignToEdit.expected_budget || 0,
-          status: campaignToEdit.status || "draft",
-          start_date: formatDateForInput(campaignToEdit.start_date),
-          end_date: formatDateForInput(campaignToEdit.end_date),
-          target: campaignToEdit.target || "",
+ 
+
+const onSubmit = (data: CampaignRequest) => {
+  if (isEditing) {
+    updateCampaignMutation.mutate(data, {
+      onSuccess: () => {
+        onClose();
+        onSuccess?.();
+      },
+      onError: (error: any) => {
+        setError("root", {
+          type: "manual",
+          message: error?.message || "Failed to update campaign",
         });
-      } else {
-        reset({
-          name: "",
-          description: "",
-          estimated_content_count: 0,
-          expected_budget: 0,
-          status: "draft",
-          start_date: "",
-          end_date: "",
-          target: "",
+      },
+    });
+  } else {
+    createCampaignMutation.mutate(data, {
+      onSuccess: () => {
+        onClose();
+        onSuccess?.();
+      },
+      onError: (error: any) => {
+        setError("root", {
+          type: "manual",
+          message: error?.message || "Failed to create campaign",
         });
-      }
-    }
-  }, [isOpen, campaignToEdit, reset]);
-
-  if (!isOpen) return null;
-
-  const onSubmit = async (data: CampaignRequest) => {
-    let result;
-    if (isEditing) {
-      result = await updateCampaign(campaignToEdit.id, data, orgId);
-    } else {
-      result = await createCampaign(data, orgId);
-    }
-
-    if (result?.success) {
-      onClose();
-      if (onSuccess) onSuccess();
-    } else {
-      // إظهار خطأ عام قادم من السيرفر
-      setError("root", {
-        type: "manual",
-        message:
-          result?.error || result?.message || "An unexpected error occurred",
-      });
-    }
-  };
+      },
+    });
+  }
+};
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
@@ -305,16 +320,17 @@ export default function CampaignModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg px-4 py-2 text-sm text-gray-600 hover:bg-gray-100"
+              disabled={isSaving}
+              className="rounded-lg px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSaving}
               className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
             >
-              {isSubmitting
+              {isSaving
                 ? isEditing
                   ? "Updating..."
                   : "Creating..."

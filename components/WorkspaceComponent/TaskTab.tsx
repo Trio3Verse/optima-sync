@@ -4,72 +4,71 @@ import TaskItem from "./TaskItem";
 import { TaskStatus, TaskType } from "@/types/workspaceTypes";
 import { useState } from "react";
 import TaskForm from "./TaskForm";
-import { OrgMember } from "@/types/organization";
 import { AlertTriangle } from "lucide-react";
 import { Loader2 } from "lucide-react";
-import useTaskStore from "@/hooks/useTaskStore";
-import useMemberStore from "@/hooks/useMemberStore";
+import {
+  useDeleteTask,
+  useWorkSpaceTask,
+} from "@/hooks/WorkspaceState/useTaskStore";
 import { Model } from "../ui/Model";
+import { useWorkspaceMembers } from "@/hooks/WorkspaceState/useMemberState";
+import { OrgMember } from "@/types";
 
 interface TaskTabProps {
-
   orgId: string;
   workSpaceId: number;
 }
-const TaskTab = ({  orgId, workSpaceId }: TaskTabProps) => {
-  const [isModelOpoen, setIsModelOpen] = useState(false);
-  const {
-    tasks,
-    isloading,
-    isError,
-    createTask,
-    error,
-    updateTask,
-  
-    changeAsignee,
-    changeStatusTask,
-    deleteTask,
-  } = useTaskStore(String(workSpaceId), orgId);
-  const { members = [] } = useMemberStore(String(workSpaceId), orgId);
-  const [editingTask, setEditingTask] = useState<TaskType>(null);
+const TaskTab = ({ orgId, workSpaceId }: TaskTabProps) => {
+  const numberWorkSpaceId = Number(workSpaceId);
+
+  const { data: tasks, isLoading: isLoading } = useWorkSpaceTask(
+    numberWorkSpaceId,
+    orgId,
+  );
+  const fetchedTasks: TaskType[] = Array.isArray(tasks)
+    ? tasks
+    : Array.isArray((tasks as any)?.data)
+      ? (tasks as any).data
+      : [];
+  const deletTaskMutation = useDeleteTask(orgId, numberWorkSpaceId);
+
+  const { data: membersResponse } = useWorkspaceMembers(
+    orgId,
+    String(workSpaceId),
+  );
+
+  const members: OrgMember[] = Array.isArray(membersResponse)
+    ? membersResponse
+    : Array.isArray((membersResponse as any)?.data)
+      ? (membersResponse as any).data
+      : [];
+
+  const [editingTask, setEditingTask] = useState<TaskType | null>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [taskToDelete, setTaskToDelete] = useState<TaskType | null>(null);
 
-  const handleFormSubmit = async (formData: any) => {
-    if (formData.id) {
-      updateTask({ data: formData, taskId: formData.id });
-    } else createTask(formData);
-
-    setIsModelOpen(false);
-    setEditingTask(null);
-  };
-
-  const handleAsigneeChange = async (taskId: number, memberId: string) => {
-    changeAsignee({ memberId, taskId });
-  };
-
-  const handleStatusChange = async (task: TaskType, newStatus: TaskStatus) => {
-    changeStatusTask({ task, status: newStatus });
-  };
   const statusLis = Object.entries(TaskStatus).map(([key, value]) => {
     return {
       key,
       value,
     };
   });
-  const handleOpenEditModal = (task: TaskType) => {
-    setEditingTask(task);
-    setIsModelOpen(true);
-  };
+
   const handleOpenDeleteModal = (task: TaskType) => {
     setTaskToDelete(task);
     setIsDeleteModalOpen(true);
   };
-  const handleConfirmDelete = (task: TaskType) => {
-    deleteTask(task.id);
+  const handleConfirmDelete = (taskId: number) => {
+    if (!taskId) return;
+    deletTaskMutation.mutate(taskId, {
+      onSuccess: () => {
+        setIsDeleteModalOpen(false);
+        setTaskToDelete(null);
+      },
+    });
   };
-  if (isError) return <h1>{error}</h1>;
-  if (isloading)
+
+  if (isLoading)
     return (
       <div className="flex items-center justify-center py-10">
         <Loader2 className="w-5 h-5 text-blue-600 animate-spin" />
@@ -84,9 +83,8 @@ const TaskTab = ({  orgId, workSpaceId }: TaskTabProps) => {
             <h1 className="text-2xl font-bold capitalize my-2 me-4">
               Workspace title
             </h1>
-            {/* <p className="text-gray-900 font-bold text-base ">11-12-2026</p> */}
-          </div>
 
+          </div>
         </div>
         <Model
           isbackDropClose={true}
@@ -131,20 +129,20 @@ const TaskTab = ({  orgId, workSpaceId }: TaskTabProps) => {
                 Cancel
               </button>
               <button
-                onClick={() => handleConfirmDelete(taskToDelete)}
-                className="w-1/2 bg-red-600 hover:bg-red-700 text-white py-2.5 rounded-xl text-xs font-bold transition shadow-sm cursor-pointer"
+                onClick={() => handleConfirmDelete(taskToDelete?.id)}
+                disabled={deletTaskMutation.isPending}
+                className="w-1/2 bg-red-600 hover:bg-red-700 text-white py-2.5 rounded-xl text-xs font-bold transition shadow-sm cursor-pointer disabled:opacity-50"
               >
-                Yes, Delete
+                {deletTaskMutation.isPending ? "Deleting..." : "Yes, Delete"}
               </button>
             </div>
           </div>
         </div>
       )}
-      {!tasks ||
-        (tasks.length === 0 && (
-          <h1>No Tasks Yet Click add to start manage your tasks </h1>
-        ))}
-      {tasks && tasks.length > 0 && (
+      {(!fetchedTasks || fetchedTasks.length === 0) && (
+        <h1>No Tasks Yet Click add to start manage your tasks</h1>
+      )}
+      {fetchedTasks && fetchedTasks.length > 0 && (
         <div className="flex flex-row justify-between gap-5 py-6 relative overflow-y-scroll ">
           {statusLis.map((status) => {
             return (
@@ -153,7 +151,7 @@ const TaskTab = ({  orgId, workSpaceId }: TaskTabProps) => {
                 title={status.value}
                 status={status.key as TaskStatus}
               >
-                {tasks
+                {fetchedTasks
                   .filter((task) => {
                     return task?.status === (status.key as TaskStatus);
                   })
@@ -163,8 +161,6 @@ const TaskTab = ({  orgId, workSpaceId }: TaskTabProps) => {
                         key={task.id || index}
                         task={task}
                         members={members}
-                        onAssigneeChange={handleAsigneeChange}
-                        onStatusChange={handleStatusChange}
                         workspaceId={String(workSpaceId)}
                         orgId={orgId}
                         onDelete={handleOpenDeleteModal}
