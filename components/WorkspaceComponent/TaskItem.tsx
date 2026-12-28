@@ -143,7 +143,6 @@ const TaskItem = ({
           </Model>
         </div>
       </div>
-
       <div className="flex flex-col gap-3 pt-2">
         <div className="text-xs text-slate-500 leading-relaxed">
           <TruncatedText text={task.description} limit={65} />

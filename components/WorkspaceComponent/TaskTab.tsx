@@ -53,7 +53,6 @@ const TaskTab = ({ orgId, workSpaceId }: TaskTabProps) => {
       value,
     };
   });
-
   const handleOpenDeleteModal = (task: TaskType) => {
     setTaskToDelete(task);
     setIsDeleteModalOpen(true);

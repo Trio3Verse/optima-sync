@@ -16,7 +16,6 @@ const WorkspaceForm = ({
   OrgId,
   onSuccessClose,
 }: WorkSpaceFormProps) => {
-
   console.log(initialData);
   const isEditMode = initialData ? true : false;
 const addWorkspace = useCreateWorkSpace(OrgId);

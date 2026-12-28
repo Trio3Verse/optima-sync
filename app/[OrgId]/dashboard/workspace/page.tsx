@@ -89,7 +89,7 @@ const Workspace = ({ params }: WorkspacePageProps) => {
         />
       </div>
       <ProgressBar value={percent} />
-
+          
       <div className="flex flex-row justify-between gap-6">
         {workspaceFilters.map((value, index) => {
           return (
