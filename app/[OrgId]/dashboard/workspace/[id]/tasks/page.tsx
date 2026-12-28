@@ -1,5 +1,5 @@
 import React from "react";
-import TaskTab from "@/components/workspace/TaskTab";
+import TaskTab from "@/components/WorkspaceComponent/TaskTab";
 
 
 const WorkspaceDetails = async ({ params }) => {

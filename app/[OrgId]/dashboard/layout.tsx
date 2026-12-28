@@ -18,9 +18,9 @@ import {
   Package,
   BriefcaseBusiness,
   FolderKanban,
-  ListTodo,
+  IdCard,
 } from "lucide-react";
-import LogOutButton from "../../../actions/auth";
+import LogOutButton from "../../../actions/AuthActions/auth";
 
 export default function DashboardLayout({ children, params }) {
   const router = useRouter();
@@ -61,6 +61,8 @@ export default function DashboardLayout({ children, params }) {
       setActiveTab("marketing");
     } else if (pathname.includes("/projects")) {
       setActiveTab("projects");
+    } else if (pathname.includes("/employee")) {
+      setActiveTab("employees");
     } else if (pathname.includes("/workspace")) {
       setActiveTab("workspace");
     } else if (pathname === basePath || pathname === `${basePath}/`) {
@@ -118,6 +120,12 @@ export default function DashboardLayout({ children, params }) {
       label: "Projects",
       href: `${basePath}/projects`,
       icon: FolderKanban,
+    },
+    {
+      id: "employees",
+      label: "Employees",
+      href: `${basePath}/employee`,
+      icon: IdCard,
     },
   ];
 

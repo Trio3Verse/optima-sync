@@ -4,7 +4,7 @@ import {
   createMember,
   deleteMember,
   updateMember,
-} from "@/actions/services/membersAction";
+} from "@/actions/MemberActions/membersAction";
 import { MemberRole, OrgMemberRequest } from "@/types";
 import {
   Users,
@@ -24,9 +24,12 @@ interface MembersPageProps {
   params: Promise<{ OrgId: string }>;
 }
 
-export default function MembersPage({params}: MembersPageProps  ) {
+export default function MembersPage({ params }: MembersPageProps) {
   const [members, setMembers] = useState([]);
-  const [formData, setFormData] = useState<OrgMemberRequest>({ email: "", role: "member" });
+  const [formData, setFormData] = useState<OrgMemberRequest>({
+    email: "",
+    role: "member",
+  });
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [error, setError] = useState("");
@@ -103,14 +106,16 @@ export default function MembersPage({params}: MembersPageProps  ) {
             id: result.data?.user_id,
             email: formData.email,
             name: formData.email.split("@")[0],
-          }
+          },
         };
         setMembers((prev) => [newMember, ...prev]);
         setFormData({ email: "", role: "member" });
         setError("");
       } else {
         console.error("Create member backend error:", result?.message);
-        setError(result?.message || "Failed to add new member. Please try again.");
+        setError(
+          result?.message || "Failed to add new member. Please try again.",
+        );
       }
     } catch (err) {
       console.error("Create member error details:", err);
@@ -133,7 +138,11 @@ export default function MembersPage({params}: MembersPageProps  ) {
     setError("");
 
     try {
-      const result = await updateMember(editingId, { role: editingRole }, orgId);
+      const result = await updateMember(
+        editingId,
+        { role: editingRole },
+        orgId,
+      );
 
       if (result?.success) {
         setMembers((prev) =>
@@ -145,7 +154,9 @@ export default function MembersPage({params}: MembersPageProps  ) {
         setEditingId(null);
       } else {
         console.error("Update member backend error:", result?.message);
-        setError(result?.message || "Failed to update member role. Please try again.");
+        setError(
+          result?.message || "Failed to update member role. Please try again.",
+        );
       }
     } catch (err) {
       console.error("Update member error details:", err);
@@ -166,7 +177,9 @@ export default function MembersPage({params}: MembersPageProps  ) {
         setMembers((prev) => prev.filter((m) => m.id !== id));
       } else {
         console.error("Delete member backend error:", result?.message);
-        setError(result?.message || "Failed to delete member. Please try again.");
+        setError(
+          result?.message || "Failed to delete member. Please try again.",
+        );
       }
     } catch (err) {
       console.error("Delete member error details:", err);
@@ -223,7 +236,7 @@ export default function MembersPage({params}: MembersPageProps  ) {
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-slate-200/80 shadow-xs">
           <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-600 text-white flex items-center justify-center shadow-md shadow-indigo-500/20">
+            <div className="w-12 h-12 rounded-2xl bg-linear-to-tr from-indigo-600 to-violet-600 text-white flex items-center justify-center shadow-md shadow-indigo-500/20">
               <Users className="w-6 h-6" />
             </div>
             <div>
@@ -333,7 +346,10 @@ export default function MembersPage({params}: MembersPageProps  ) {
               <select
                 value={formData.role}
                 onChange={(e) =>
-                  setFormData({ ...formData, role: e.target.value as MemberRole })
+                  setFormData({
+                    ...formData,
+                    role: e.target.value as MemberRole,
+                  })
                 }
                 className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-800 outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/20 transition-all cursor-pointer"
               >
@@ -459,7 +475,9 @@ export default function MembersPage({params}: MembersPageProps  ) {
                   </label>
                   <select
                     value={editingRole}
-                    onChange={(e) => setEditingRole(e.target.value as MemberRole)}
+                    onChange={(e) =>
+                      setEditingRole(e.target.value as MemberRole)
+                    }
                     className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-800 outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/20 transition-all cursor-pointer"
                   >
                     <option value="member">Member</option>

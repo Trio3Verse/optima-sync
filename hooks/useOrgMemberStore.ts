@@ -1,4 +1,4 @@
-import { getMembers } from "@/actions/services/membersAction";
+import { getMembers } from "@/actions/MemberActions/membersAction";
 import { getTasks } from "@/actions/taskActions";
 import { OrgMember } from "@/types";
 import { useQueryClient, useQuery } from "@tanstack/react-query";

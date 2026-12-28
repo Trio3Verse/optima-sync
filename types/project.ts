@@ -83,9 +83,7 @@ export interface QueryBuilderSchema {
 export interface QueryCondition {
     field?: string;
     operator?: string;
-    value?: [] |string;
-    //logic?: "and" | "or";
-    //conditions?: QueryCondition[];
+    value?: string[] | string;
 }
 
 export interface QueryPayload {
@@ -253,7 +251,8 @@ export interface Project {
   added_costs_total?: number | string;
   
   client?: Client;
-  current_version?: ProjectVersion;
+  client_details?: Client;
+  current_version: ProjectVersion;
   current_version_id?: number | string;
   
   deadline?: string;
